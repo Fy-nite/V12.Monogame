@@ -24,7 +24,7 @@ namespace V12.Monogame
     /// meshes as lit 3D with <see cref="BasicEffect"/>. Draw happens in the host's
     /// <c>Draw</c> call (<see cref="DrawFrame"/>), because MonoGame owns the device there.
     /// </summary>
-    public sealed class MonogameV12Renderer : IRenderer
+    public sealed class MonogameV12Renderer : IRendererStatus
     {
         private sealed class  GpuMesh
         {

@@ -95,13 +95,12 @@ namespace V12.Monogame
 
             _root = new GameRoot();
 
-            // Register the renderer before GameRoot.Initialize() — that is where the
-            // engine resolves Registry.Get("IRenderer").
+            // The renderer is host-owned now: the root's frame pipeline is what
+            // presents, and this host keeps the packet feed.
             _renderer = new MonogameV12Renderer(GraphicsDevice, _root);
-            _root.Registry.Register("IRenderer", _renderer);
 
-            // Canvas UI renderer: registered before Initialize so GameRoot
-            // resolves it and hands it the captured UIFrame each dirty frame.
+            // Canvas UI renderer: this host feeds it the captured UIFrame after
+            // each tick.
             var pp = GraphicsDevice.PresentationParameters;
             _uiRenderer = new MonogamePaperUIRenderer(
                 GraphicsDevice,
@@ -259,12 +258,24 @@ namespace V12.Monogame
             }
 
             // Paper is immediate mode: pointer/key state must be in place before
-            // V12Tick runs the UI frame (ApplyUI + step).
+            // the frame's UI layout runs (CaptureUI + ApplyUI).
             _uiRenderer?.FeedInput(pp.BackBufferWidth, pp.BackBufferHeight, IsActive);
             UpdateWorldCanvasPointer(IsActive);
 
             _input?.Update(deltaTime, IsActive);
             _root?.V12Tick(deltaTime);
+
+            // The engine loop no longer owns the packet feed. This host asks for
+            // one and hands it to its renderer, the same way a new backend owns
+            // its own frame build.
+            if (_root is { } tickRoot && _renderer != null &&
+                (tickRoot.ConsumeRenderDirty() || tickRoot.RenderInterpolation))
+            {
+                _renderer.QueueItems(tickRoot.BuildRenderPacket());
+                _renderer.step();
+                _uiRenderer?.ApplyUI(tickRoot.CaptureUI());
+                _uiRenderer?.step();
+            }
 
             // Network timers + queued message dispatch + remote interpolation.
             _network?.Update(deltaTime, false);
